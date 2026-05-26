@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Camera Test</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.12);
+            padding: 32px;
+            max-width: 640px;
+            width: 100%;
+            text-align: center;
+        }
+        h1 { font-size: 1.5rem; margin-bottom: 8px; color: #111; }
+        p { color: #555; margin-bottom: 20px; font-size: 0.95rem; }
+        video, canvas {
+            width: 100%;
+            max-width: 480px;
+            border-radius: 8px;
+            background: #222;
+            display: none;
+        }
+        video { display: block; margin: 0 auto; }
+        #captured {
+            margin-top: 16px;
+            display: none;
+            border: 2px solid #e0e0e0;
+        }
+        .status {
+            margin-top: 16px;
+            padding: 12px;
+            border-radius: 8px;
+            background: #f0f0f0;
+            font-size: 0.9rem;
+        }
+        .status.error { background: #fee; color: #c00; }
+        .status.success { background: #efe; color: #090; }
+        button {
+            margin-top: 16px;
+            padding: 10px 24px;
+            border: none;
+            border-radius: 8px;
+            background: #1a73e8;
+            color: white;
+            font-size: 1rem;
+            cursor: pointer;
+            display: none;
+        }
+        button:hover { background: #1557b0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Quick Photo Test</h1>
+    <p>This page will attempt to access your camera to take a photo.</p>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <img id="captured" alt="Captured photo" />
+
+    <div id="status" class="status">Initializing...</div>
+    <button id="retry">Try Again</button>
+</div>
+
+<script>
+(async function() {
+    const video    = document.getElementById('video');
+    const canvas   = document.getElementById('canvas');
+    const img      = document.getElementById('captured');
+    const status   = document.getElementById('status');
+    const retryBtn = document.getElementById('retry');
+
+    // Check if running in a secure context (HTTPS or localhost)
+    if (!window.isSecureContext) {
+        status.textContent = '❌ Blocked: This page must be served over HTTPS (or localhost) to access the camera.';
+        status.className = 'status error';
+        return;
+    }
+
+    // Check if mediaDevices is available
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        status.textContent = '❌ Camera API not available in this browser.';
+        status.className = 'status error';
+        retryBtn.style.display = 'inline-block';
+        return;
+    }
+
+    let stream = null;
+
+    async function startCamera() {
+        status.textContent = '📷 Requesting camera access...';
+        status.className = 'status';
+
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 },
+                    facingMode: 'user'
+                },
+                audio: false
+            });
+
+            // Attach stream to video element
+            video.srcObject = stream;
+            video.style.display = 'block';
+
+            status.textContent = '✅ Camera access granted. Taking photo...';
+            status.className = 'status success';
+            retryBtn.style.display = 'none';
+
+            // Wait a moment for the camera to initialize, then capture
+            await new Promise(resolve => setTimeout(resolve, 500));
+
+            // Draw the current video frame to the canvas
+            canvas.width  = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            // Convert canvas to image
+            const imageData = canvas.toDataURL('image/png');
+            img.src = imageData;
+            img.style.display = 'block';
+            video.style.display = 'none';
+
+            // Log base64 data (be careful with size)
+            console.log('📸 Photo captured (base64 length):', imageData.length, 'chars');
+
+            // Optionally send to a server — uncomment and configure:
+            // fetch('/upload', {
+            //     method: 'POST',
+            //     headers: { 'Content-Type': 'application/json' },
+            //     body: JSON.stringify({ image: imageData })
+            // });
+
+            status.textContent = '✅ Photo captured successfully!';
+            status.className = 'status success';
+
+            // Stop the camera stream
+            stream.getTracks().forEach(track => track.stop());
+
+        } catch (err) {
+            console.error('Camera error:', err);
+
+            if (err.name === 'NotAllowedError') {
+                status.textContent = '❌ Camera permission denied. Please allow camera access in your browser settings and try again.';
+            } else if (err.name === 'NotFoundError') {
+                status.textContent = '❌ No camera found on this device.';
+            } else if (err.name === 'NotReadableError') {
+                status.textContent = '❌ Camera is already in use by another application.';
+            } else {
+                status.textContent = `❌ Camera error: ${err.message || err.name}`;
+            }
+
+            status.className = 'status error';
+            retryBtn.style.display = 'inline-block';
+        }
+    }
+
+    // Retry button
+    retryBtn.addEventListener('click', () => {
+        img.style.display = 'none';
+        video.style.display = 'none';
+        startCamera();
+    });
+
+    // Auto-start
+    await startCamera();
+})();
+</script>
+</body>
+</html>
